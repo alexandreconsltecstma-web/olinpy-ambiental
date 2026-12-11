@@ -699,6 +699,23 @@ mapas: ["Mapas", "GeoMapa: mapas técnicos e pacote para o QGIS"], documentos: [
     $("#bMinha")?.addEventListener("click", () => formU(true));
   }
 
+  /* ── painel de uso da IA (telemetria local, inspirada no OpenJarvis) ── */
+  function painelUsoIA() {
+    const el = $("#usoIA"); if (!el) return;
+    const r = OlinpyIA.resumoUso(), N = OlinpyIA.NOME_PROV, max = Math.max(1, ...r.dias.map((d) => d.n));
+    const linha = (p) => `<tr><td>${h(N[p])}</td><td>${r.hoje[p].pedidos}</td><td>${r.semana[p].pedidos}</td><td>${r.semana[p].erros}</td>
+      <td>${r.semana[p].tempo ? (r.semana[p].tempo / 1000).toFixed(1) + " s" : "–"}</td><td>${r.semana[p].tokens.toLocaleString("pt-BR")}</td></tr>`;
+    const lim = r.limiteGroq;
+    el.innerHTML = `<div class="uso-ia">
+      <div class="uso-kpis"><div><b>${r.hoje.groq.pedidos + r.hoje.gemini.pedidos}</b><span>chamadas hoje</span></div>
+        <div><b>${r.trocas}</b><span>trocas automáticas (7 dias)</span></div>
+        <div><b>${r.aprovadas} 👍 · ${r.reprovadas} 👎</b><span>respostas avaliadas</span></div>
+        <div><b>${r.memoria}</b><span>fatos na memória</span></div></div>
+      <div class="uso-barras" aria-label="Chamadas por dia, últimos 7 dias">${r.dias.map((d) => `<div title="${fd(d.d)}: ${d.n}"><i style="height:${Math.round((d.n / max) * 100)}%"></i><span>${d.d.slice(8)}/${d.d.slice(5, 7)}</span></div>`).join("")}</div>
+      <table class="t"><thead><tr><th>Provedor</th><th>Hoje</th><th>7 dias</th><th>Falhas (7 dias)</th><th>Tempo médio</th><th>Tokens (7 dias)</th></tr></thead><tbody>${linha("groq")}${linha("gemini")}</tbody></table>
+      <p class="mut" style="margin-bottom:0">${lim ? `Limite do Groq informado na última resposta (${fd(lim.quando.slice(0, 10))}): ${lim.pedidos ?? "?"} pedidos restantes${lim.pedidosMax ? ` de ${lim.pedidosMax}` : ""} no período e ${lim.tokens != null ? lim.tokens.toLocaleString("pt-BR") : "?"} tokens restantes no minuto.` : "O limite restante do Groq aparece aqui depois da primeira resposta dele."} O Gemini não informa o limite restante; confira em aistudio.google.com. Esses números ficam só neste navegador.</p></div>`;
+  }
+
   /* ── configurações ─────────────────────────────────────────────────── */
   function telaConfig() {
     const C = DADOS.config, ia = OlinpyIA.config();
@@ -709,10 +726,13 @@ mapas: ["Mapas", "GeoMapa: mapas técnicos e pacote para o QGIS"], documentos: [
         <label class="w">WhatsApp do escritório<input id="cZap" value="${h(C.whatsapp || "")}"></label>
         <div class="rodape-form w"><button class="btn"${pode("editar") ? "" : " disabled"}>Salvar</button></div></form></div></div>
       <div class="card c6"><div class="card-cab"><h3>Assistente de IA</h3></div><div class="card-corpo"><form id="fIA" class="form">
-        <label class="w">Provedor<select id="iaProv"><option value="groq"${ia.provedor === "groq" ? " selected" : ""}>Groq (grátis) – gpt-oss-120b</option><option value="gemini"${ia.provedor === "gemini" ? " selected" : ""}>Google Gemini (grátis) – gemini-2.5-flash</option></select></label>
-        <label class="w">Chave da API<input id="iaChave" type="password" autocomplete="off" placeholder="${ia.temChave ? "chave salva (cifrada) – digite para trocar" : "cole aqui a sua chave"}"></label>
-        <p class="mut w" style="margin:0">A chave fica cifrada neste navegador, junto com os seus dados. Crie a sua grátis em <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com</a> ou <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com</a>.</p>
+        <label class="w">Provedor principal<select id="iaProv"><option value="groq"${ia.provedor === "groq" ? " selected" : ""}>Groq (grátis) – gpt-oss-120b</option><option value="gemini"${ia.provedor === "gemini" ? " selected" : ""}>Google Gemini (grátis) – gemini-2.5-flash</option></select></label>
+        <label class="w">Chave do Groq<input id="iaChaveGroq" type="password" autocomplete="off" placeholder="${ia.tem.groq ? "chave salva (cifrada) – digite para trocar" : "cole aqui a chave do Groq"}"></label>
+        <label class="w">Chave do Gemini<input id="iaChaveGemini" type="password" autocomplete="off" placeholder="${ia.tem.gemini ? "chave salva (cifrada) – digite para trocar" : "cole aqui a chave do Gemini"}"></label>
+        <label class="check w"><input type="checkbox" id="iaAuto"${ia.auto ? " checked" : ""}> Se o principal falhar ou bater o limite grátis, usar o outro automaticamente</label>
+        <p class="mut w" style="margin:0">As chaves ficam cifradas neste navegador, junto com os seus dados. Crie as suas grátis em <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com</a> e <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com</a>. Com as duas, a conversa não para quando uma bate o limite.</p>
         <div class="rodape-form w"><button class="btn">Salvar</button></div></form></div></div>
+      <div class="card c12"><div class="card-cab"><h3>Uso do assistente de IA</h3></div><div class="card-corpo" id="usoIA"></div></div>
       <div class="card c12"><div class="card-cab"><h3>Dados e cópias de segurança</h3></div><div class="card-corpo">
         <p class="mut" style="margin-top:0">Empresas, prazos, tarefas, vistorias e histórico ficam <b>cifrados neste navegador</b>. Para levar a outro computador ou compartilhar com a equipe:</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -723,7 +743,8 @@ mapas: ["Mapas", "GeoMapa: mapas técnicos e pacote para o QGIS"], documentos: [
         <p class="mut" style="margin-bottom:0">O arquivo <code>equipe.enc</code> vai para a pasta <code>dados/</code> do site: quem entrar num computador novo recebe esses dados. Só abre com login.</p></div></div>
     </div></div>`;
     $("#fCfg").addEventListener("submit", (e) => { e.preventDefault(); Object.assign(C, { escritorio: $("#cNome").value.trim(), cidade: $("#cCid").value.trim(), rt: $("#cRt").value.trim(), registro: $("#cReg").value.trim(), whatsapp: $("#cZap").value.trim() }); salvar(); toast("Salvo."); });
-    $("#fIA").addEventListener("submit", async (e) => { e.preventDefault(); await OlinpyIA.salvarConfig({ provedor: $("#iaProv").value, chave: $("#iaChave").value.trim() }); toast("Configuração da IA salva."); telaConfig(); });
+    $("#fIA").addEventListener("submit", async (e) => { e.preventDefault(); await OlinpyIA.salvarConfig({ provedor: $("#iaProv").value, chaveGroq: $("#iaChaveGroq").value.trim(), chaveGemini: $("#iaChaveGemini").value.trim(), auto: $("#iaAuto").checked }); toast("Configuração da IA salva."); telaConfig(); });
+    painelUsoIA();
     $("#bBackup").addEventListener("click", async () => { const bytes = await OlinpyCripto.cifrar(await OlinpyCripto.chave(), new TextEncoder().encode(JSON.stringify(DADOS)));
       baixar(`olinpy-backup-${HOJE_ISO}.olinpy`, new Blob([bytes])); registrar("Backup baixado"); });
     $("#fRest").addEventListener("change", async (e) => { const f = e.target.files[0]; if (!f) return;
